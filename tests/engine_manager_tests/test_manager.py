@@ -144,7 +144,7 @@ def test_empty_list_stops_the_engine(make_manager):
 def test_a_crash_is_restarted_with_growing_delays(make_manager):
     m = make_manager(mode="crash")
     m.set_cameras([cam(1)])
-    wait_for(lambda: m.status()["starts"] >= 3)
+    wait_for(lambda: len(runs(make_manager.rec)) >= 3)   # not `starts`: a process counts before it has written its record
     st = m.status()
     assert st["last_exit_code"] == 3
     stamps = [p.stat().st_mtime for p in sorted(make_manager.rec.glob("run-*.json"))]

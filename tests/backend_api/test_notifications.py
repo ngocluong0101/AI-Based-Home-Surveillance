@@ -136,6 +136,65 @@ def test_pending_events_from_before_a_restart_are_sent_oldest_first(make_client,
     assert notify_status(db_engine, a["event_id"]) == notify_status(db_engine, b["event_id"]) == "sent"
 
 
+class PickyTelegram(FakeTelegram):
+    """Refuses some messages for good (Telegram answers 400) and takes the rest."""
+
+    def __init__(self, refuse):
+        super().__init__()
+        self.refuse = refuse
+
+    def _send(self, kind, event, path=None):
+        super()._send(kind, event, path)
+        return event.track_id not in self.refuse
+
+    def send_alert(self, caption, photo_path=None):
+        self.sent.append(("alert", caption.splitlines()[0], None, photo_path))
+        return True
+
+
+def fall_body(**kw):
+    return event_body(schema_version=2, type="FALL", **kw)
+
+
+def test_a_refused_message_does_not_hold_up_the_others(make_client, db_engine):
+    client = make_client()   # notifier off
+    make_camera(client)
+    poison, person = event_body(track_id=1), event_body(track_id=2)
+    client.post(URL, json=poison)
+    client.post(URL, json=person)
+    from backend.notifier import Notifier
+
+    notifier = Notifier(client.app.state.session_factory, PickyTelegram({1}), "unused", 1.0, 600.0)
+    assert notifier.run_once() is False
+    notifier.run_once()
+    assert notify_status(db_engine, person["event_id"]) == "sent"
+    assert notify_status(db_engine, poison["event_id"]) == "pending"
+
+
+def test_a_new_fall_does_not_wait_for_the_pause(notified, db_engine):
+    tg = PickyTelegram({1})
+    client = notified(telegram=tg)
+    client.post(URL, json=event_body(track_id=1))
+    assert wait_for(lambda: len(tg.sent) >= 3, timeout=10)   # tries at 0, 1 and 3 s: the pause is now 4 s
+    fall = fall_body()
+    start = time.monotonic()
+    client.post(URL, json=fall)
+    assert wait_for(lambda: notify_status(db_engine, fall["event_id"]) == "sent")
+    assert time.monotonic() - start < 2.0
+
+
+def test_falls_are_sent_first(make_client, db_engine):
+    client = make_client()
+    make_camera(client)
+    client.post(URL, json=event_body(track_id=5))
+    client.post(URL, json=fall_body())
+    tg = PickyTelegram(set())
+    from backend.notifier import Notifier
+
+    assert Notifier(client.app.state.session_factory, tg, "unused", 1.0, 600.0).run_once() is True
+    assert [k for k, *_ in tg.sent] == ["alert", "text"]
+
+
 def test_the_websocket_announces_the_new_notify_status(notified):
     client = notified()
     with client.websocket_connect("/api/ws") as ws:

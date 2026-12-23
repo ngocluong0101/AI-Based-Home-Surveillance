@@ -2,6 +2,7 @@
 @author: Ngoc Luong <ngocluongg0101@gmail.com>
 """
 
+import pytest
 from sqlalchemy import text
 
 from backend.schemas import mask_uri
@@ -36,6 +37,41 @@ def test_mask_uri():
     assert mask_uri("rtsp://u:p@host/x") == "rtsp://***@host/x"
     assert mask_uri("rtsp://u@[fe80::1]:8554/x") == "rtsp://***@[fe80::1]:8554/x"
     assert mask_uri("rtsp://host:554/x?key=1") == "rtsp://host:554/x?***"
+
+
+BAD_ADDRESSES = [
+    "rtsp://admin:pa/s3cret@10.0.0.5/s",    # a raw / in the password
+    "rtsp://admin:p#s3cret@10.0.0.5/s",     # a raw #
+    "rtsp://admin:12/s3cret@10.0.0.5/s",    # the same, but what comes before looks like a port
+    "rtsp://admin:12#s3cret@10.0.0.5/s",
+    "rtsp://10.0.0.5:abc/s", "rtsp://10.0.0.5:99999/s", "rtsp://[bad/s", "rtsp:///s",
+    "rtsp://10.0.0.5/a\nb",                 # the engine manager would refuse the whole list
+]
+
+
+@pytest.mark.parametrize("uri", BAD_ADDRESSES)
+def test_an_address_that_cannot_be_used_is_refused(client, uri):
+    good = make_camera(client)
+    body = {"name": "bad", "source_type": "rtsp", "source_uri": uri}
+    resp = client.post("/api/cameras", json=body)
+    assert resp.status_code == 422
+    assert all("s3cret" not in d["msg"] for d in resp.json()["detail"])
+    assert client.patch(f"/api/cameras/{good['id']}", json={"source_type": "rtsp", "source_uri": uri}).status_code == 422
+    assert client.get("/api/cameras").json() == [good]
+
+
+def test_encoded_logins_and_rtsps_are_accepted(client):
+    make_camera(client, name="a", source_uri="rtsp://admin:pa%2Fs%23s%40@10.0.0.5:554/s")
+    make_camera(client, name="b", source_uri="rtsps://u:p@[fe80::1]:322/s?channel=1")
+
+
+def test_a_bad_address_already_in_the_database_does_not_break_the_list(client, db_engine):
+    cam = make_camera(client)
+    with db_engine.begin() as conn:
+        conn.execute(text("UPDATE cameras SET source_uri = 'rtsp://admin:pa/s3cret@10.0.0.5/s'"))
+    resp = client.get("/api/cameras")
+    assert resp.status_code == 200 and "s3cret" not in resp.text
+    assert client.delete(f"/api/cameras/{cam['id']}").status_code == 204
 
 
 def test_validation(client):

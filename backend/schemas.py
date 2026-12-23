@@ -29,12 +29,16 @@ _SCHEMES = {"file": ("file://",), "rtsp": ("rtsp://", "rtsps://")}
 
 
 def mask_uri(uri: str) -> str:
-    """The URI without credentials: user, password and the query string (it may hold a token)."""
-    parts = urlsplit(uri)
-    host = parts.hostname or ""
+    """The URI without credentials: user, password and the query string (it may hold a token). Never raises: one stored
+    address that cannot be parsed must not take the whole camera list down."""
+    try:
+        parts = urlsplit(uri)
+        host, port = parts.hostname or "", parts.port
+    except ValueError:
+        return uri.partition("://")[0] + "://***"
     if ":" in host:   # IPv6
         host = f"[{host}]"
-    netloc = host + (f":{parts.port}" if parts.port else "")
+    netloc = host + (f":{port}" if port else "")
     if parts.username is not None or parts.password is not None:
         netloc = "***@" + netloc
     return urlunsplit((parts.scheme, netloc, parts.path, "***" if parts.query else "", ""))
@@ -43,6 +47,22 @@ def mask_uri(uri: str) -> str:
 def _check_uri(source_type: str, uri: str) -> None:
     if not uri.lower().startswith(_SCHEMES[source_type]):
         raise ValueError(f"source_uri of a {source_type} camera must start with {' or '.join(_SCHEMES[source_type])}")
+    # The messages never repeat the address: it may hold a password.
+    if any(ord(c) < 32 or ord(c) == 127 for c in uri):   # the engine manager refuses the whole list over one of these
+        raise ValueError("source_uri must not contain line breaks or other control characters")
+    if source_type != "rtsp":
+        return
+    hint = "; special characters in the login must be percent-encoded (/ is %2F, # is %23, @ is %40)"
+    try:
+        parts = urlsplit(uri)
+        host, _ = parts.hostname, parts.port   # reading the port checks it
+    except ValueError:
+        raise ValueError("source_uri has a bad host or port" + hint) from None
+    if not host:
+        raise ValueError("source_uri has no host")
+    # What a password with a raw / or # looks like when the part before it happens to be a valid port.
+    if "#" in uri or (parts.username is None and "@" in parts.path):
+        raise ValueError("source_uri has a # or an @ in the wrong place" + hint)
 
 
 class ZoneIn(BaseModel):

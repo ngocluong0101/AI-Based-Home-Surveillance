@@ -351,6 +351,8 @@ Exit codes: `0` all sources ended or stopped by SIGINT/SIGTERM, `1` pipeline err
   released, the settings of the rest are updated. All or nothing: if the file is invalid or needs more places than are free,
   nothing changes and it prints `reload: nothing applied, ...` (the manager then restarts it).
 - **RTSP.** A lost camera is `RECONNECTING` while the others keep their frame rate; `nvurisrcbin` retries every `--rtsp-timeout`.
+  `rtsps://` cameras get the same treatment; their certificate is not verified (cameras sign their own). Known problem: in a test
+  with MediaMTX as the camera, restarting it froze the engine while reconnecting (`rtsp://` and `rtsps://` alike, cause not found).
   A video file reports `ENDED` at its end; the engine exits 0 when all sources ended. An unreadable *file* still stops the engine.
 - **Delivery.** HTTP 2xx or 409 = delivered; 400/413/422 = refused for good; anything else is retried with back-off 1 s → 60 s,
   and meanwhile events go to the spool (fsync'd, max 256 MB, delivered oldest first, also after a restart). Snapshots are written
@@ -432,6 +434,7 @@ that is a leak**; a longer run has not been done (`ROADMAP_V2_NHAT_KY.md`, 11.8)
 | "Could not open resource", "Unauthorized" | wrong address or login; use **Test connection**. Free public RTSP links with `?token=` expire within a day |
 | Video black or stuck on "connecting" | `PUBLIC_HOST` is not the address the browser uses, or 8889/tcp / 8189/udp is blocked |
 | No events in the app | the camera must exist in the backend with the id the engine uses (else 422, dropped); a wrong `INTERNAL_TOKEN` gives 401 and events wait in `events.spool` |
+| A camera address is refused (422) | special characters in the login must be percent-encoded: `/` is `%2F`, `#` is `%23`, `@` is `%40` |
 | No Telegram message | `ENABLE_TELEGRAM` false or token / chat ID empty; try `scripts/test_telegram_snapshot.py` |
 | All cameras blink when one is added | more cameras than `ENGINE_MAX_CAMERAS` places: the engine restarted once with room for the new count |
 | `file://` camera stopped and Start does nothing | the file ended; Stop, then Start |

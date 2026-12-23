@@ -49,6 +49,7 @@ def setup_logging(level: Optional[str] = None, log_file: Optional[str] = None) -
             root.warning("Could not set up file logging at %s; using console only", log_file or LOG_FILE)
 
     root.setLevel(level_value)
-    # One line per HTTP request of the clients (the backend asks the engine manager every few seconds).
-    for noisy in ("httpx", "httpcore"):
+    # One line per HTTP request of the clients (the backend asks the engine manager every few seconds); urllib3 would also
+    # write the path of every Telegram call, which holds the bot token.
+    for noisy in ("httpx", "httpcore", "urllib3"):
         logging.getLogger(noisy).setLevel(max(level_value, logging.WARNING))

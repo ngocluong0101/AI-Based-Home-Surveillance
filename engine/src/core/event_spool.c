@@ -4,6 +4,7 @@
 
 #include "event_spool.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,9 +13,10 @@
 
 struct EventSpool {
     char *path;
-    FILE *out;            /* append handle, kept open */
+    FILE *out;            /* append handle, kept open; appends go to its descriptor, unbuffered */
     uint64_t max_bytes;
-    uint64_t size;        /* bytes in the file */
+    uint64_t size;        /* bytes of whole lines in the file */
+    int torn;             /* a failed append may have left bytes after `size` */
     uint64_t read_off;    /* start of the oldest undelivered line */
     uint64_t next_off;    /* where the line returned by the last peek ends */
     int peeked;
@@ -70,14 +72,41 @@ void event_spool_close(EventSpool *s)
     free(s);
 }
 
+static int write_all(int fd, const char *data, size_t len)
+{
+    while (len > 0) {
+        ssize_t n = write(fd, data, len);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return -1;
+        data += n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
+
+/* Cut off what a failed append left behind, so that the next event is not glued to half a line. */
+static int drop_torn_bytes(EventSpool *s)
+{
+    if (s->torn && ftruncate(fileno(s->out), (off_t)s->size) == 0)
+        s->torn = 0;
+    return s->torn ? -1 : 0;
+}
+
 int event_spool_append(EventSpool *s, const char *line)
 {
     size_t len = strlen(line);
     if (s->size + len + 1 > s->max_bytes)
         return -2;
-    if (fwrite(line, 1, len, s->out) != len || fputc('\n', s->out) == EOF ||
-        fflush(s->out) != 0 || fsync(fileno(s->out)) != 0)
+    if (drop_torn_bytes(s) != 0)
         return -1;
+    int fd = fileno(s->out);
+    if (write_all(fd, line, len) != 0 || write_all(fd, "\n", 1) != 0 || fsync(fd) != 0) {
+        s->torn = 1;   /* the disk is full, most likely */
+        drop_torn_bytes(s);
+        return -1;
+    }
     s->size += len + 1;
     return 0;
 }

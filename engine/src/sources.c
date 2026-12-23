@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "source_uri.h"
 #include "stream_out.h"
 
 /*
@@ -71,9 +72,7 @@ static gboolean slot_fill(AppCtx *app, SourceCtx *src, const gchar *spec, gboole
     atomic_store_explicit(&src->beh_active, behavior_settings_active(&bs), memory_order_relaxed);
     memset(src->behavior_events, 0, sizeof(src->behavior_events));
 
-    gchar *scheme = g_uri_parse_scheme(src->uri);
-    src->is_rtsp = (scheme != NULL && g_ascii_strcasecmp(scheme, "rtsp") == 0);
-    g_free(scheme);
+    src->is_rtsp = source_uri_is_rtsp(src->uri);
 
     src->state = SOURCE_RUNNING;
     src->lost_us = 0;
@@ -435,6 +434,21 @@ static void on_source_pad_added(GstElement *bin, GstPad *new_pad, gpointer user_
 }
 
 /*
+ * nvurisrcbin (DeepStream 7.1) takes its RTSP path, the one that reconnects, only for an address that starts with exactly "rtsp://"
+ * (its "type" property does not change that). An rtsps:// camera is therefore given to it as rtsp://, and its rtspsrc gets the real
+ * address here, each time the bin makes one. Cameras have self-signed certificates, so they are not verified (nor does the
+ * backend's "Test connection").
+ */
+static void on_bin_element_added(GstBin *bin, GstElement *element, gpointer user_data)
+{
+    (void)bin;
+    const SourceCtx *src = (const SourceCtx *)user_data;
+    GstElementFactory *factory = gst_element_get_factory(element);
+    if (factory != NULL && g_strcmp0(GST_OBJECT_NAME(factory), "rtspsrc") == 0)
+        g_object_set(element, "location", src->uri, "tls-validation-flags", 0, NULL);
+}
+
+/*
  * Put the source bin of a camera into the pipeline: nvurisrcbin, and the muxer pad "sink_<source_id>" it links to once it has
  * video (on_source_pad_added). Returns FALSE on error; detach_source() undoes whatever was done.
  */
@@ -446,9 +460,16 @@ gboolean attach_source(AppCtx *app, GstElement *pipeline, SourceCtx *src)
     if (src->bin == NULL)
         return FALSE;
     g_object_set(src->bin, "uri", src->uri, NULL);
-    if (src->is_rtsp)
+    if (src->is_rtsp) {
+        if (!g_str_has_prefix(src->uri, "rtsp://")) {
+            gchar *stand_in = g_strconcat("rtsp://", strstr(src->uri, "://") + 3, NULL);
+            g_object_set(src->bin, "uri", stand_in, NULL);
+            g_free(stand_in);
+            g_signal_connect(src->bin, "element-added", G_CALLBACK(on_bin_element_added), src);
+        }
         g_object_set(src->bin, "rtsp-reconnect-interval", (guint)opt_rtsp_timeout,
                      "rtsp-reconnect-attempts", -1, NULL);
+    }
 
     /* Request "sink_<source_id>" so that source_id == the muxer pad index == the
      * frame_meta->source_id seen in the probe. */

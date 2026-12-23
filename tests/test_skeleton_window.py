@@ -3,9 +3,8 @@
 
 The skeleton window the ST-GCN is trained on (eval/train/skeleton.py), by hand: expected values worked out from the definition, not read back.
 """
+import importlib.util
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -91,12 +90,15 @@ def test_the_flip_table_swaps_left_and_right_only():
 
 
 def test_the_shared_vectors_are_current():
-    """tests/vectors/skeleton_windows.json is what the C test compares with; it must be what this code produces"""
-    path = REPO / "tests/vectors/skeleton_windows.json"
-    before = path.read_text()
-    subprocess.run([sys.executable, str(REPO / "tests/vectors/generate_skeleton_window_vectors.py")], check=True, capture_output=True)
-    try:
-        assert path.read_text() == before or "urfall_" in before        # the real-clip cases exist only where the dumps do
-    finally:
-        path.write_text(before)
-    assert any(c["expected"] is None for c in json.loads(before))
+    """tests/vectors/skeleton_windows.json is what the C test compares with: each case, the real clips included, must be what this
+    code makes of the case's own input (so neither the dumps nor pandas are needed)"""
+    spec = importlib.util.spec_from_file_location("skeleton_vectors", REPO / "tests/vectors/generate_skeleton_window_vectors.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    stored = json.loads((REPO / "tests/vectors/skeleton_windows.json").read_text())
+    for c in stored:
+        assert gen.expected({**c})["expected"] == c["expected"], c["name"]
+    by_name = {c["name"]: c for c in stored}
+    for c in gen.SYNTHETIC:
+        assert json.loads(json.dumps(c["frames"])) == by_name[c["name"]]["frames"], c["name"]
+    assert any(c["expected"] is None for c in stored)

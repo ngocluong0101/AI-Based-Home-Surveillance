@@ -65,7 +65,7 @@ def expected(c):
     return c
 
 
-cases = [
+SYNTHETIC = [
     case("standing", 40, 39, lambda f: 0.0),
     case("fall", 60, 59, lambda f: min(1.0, max(0.0, (f - 40) / 6))),
     case("hole_of_3_frames_is_filled", 40, 39, lambda f: min(1.0, max(0.0, (f - 25) / 6)), hidden_frames=(30, 31, 32)),
@@ -81,17 +81,26 @@ cases = [
     case("16_frames_is_enough", 16, 15, lambda f: 0.0),
     case("odd_number_of_scale_samples", 40, 38, lambda f: min(1.0, max(0.0, (f - 25) / 6))),
 ]
-# real windows: a fall and an ADL of UR Fall when the dumps are there (ids and frames are kept as in the dump; rounded to 3 decimals)
-for seq, ends in (("fall-02", (60, 75)), ("adl-02", (100,))):
-    dump = REPO / "eval/work/urfall" / f"{seq}.csv"
-    if dump.exists():
-        for oid, tr in sk.load_tracks(dump).items():
-            for e in ends:
-                sel = (tr.frames >= e - T + 1) & (tr.frames <= e)
-                if sel.any():
-                    cases.append({"name": f"urfall_{seq}_{e}", "T": T, "end": e, "frames": [
-                        {"frame": int(f), "size": round(float(s), 2), "kp": [round(float(v), 3) for v in k.reshape(-1)]}
-                        for f, s, k in zip(tr.frames[sel], tr.size[sel], tr.kp[sel])]})
-out = [expected(c) for c in cases]
-(REPO / "tests/vectors/skeleton_windows.json").write_text(json.dumps(out))
-print(f"{len(out)} cases, {sum(c['expected'] is None for c in out)} with no window, {(REPO / 'tests/vectors/skeleton_windows.json').stat().st_size // 1000} kB")
+
+
+def real_cases():
+    """a fall and an ADL of UR Fall when the dumps are there (ids and frames are kept as in the dump; rounded to 3 decimals)"""
+    cases = []
+    for seq, ends in (("fall-02", (60, 75)), ("adl-02", (100,))):
+        dump = REPO / "eval/work/urfall" / f"{seq}.csv"
+        if dump.exists():
+            for oid, tr in sk.load_tracks(dump).items():
+                for e in ends:
+                    sel = (tr.frames >= e - T + 1) & (tr.frames <= e)
+                    if sel.any():
+                        cases.append({"name": f"urfall_{seq}_{e}", "T": T, "end": e, "frames": [
+                            {"frame": int(f), "size": round(float(s), 2), "kp": [round(float(v), 3) for v in k.reshape(-1)]}
+                            for f, s, k in zip(tr.frames[sel], tr.size[sel], tr.kp[sel])]})
+    return cases
+
+
+if __name__ == "__main__":
+    out = [expected(c) for c in SYNTHETIC + real_cases()]
+    path = REPO / "tests/vectors/skeleton_windows.json"
+    path.write_text(json.dumps(out))
+    print(f"{len(out)} cases, {sum(c['expected'] is None for c in out)} with no window, {path.stat().st_size // 1000} kB")

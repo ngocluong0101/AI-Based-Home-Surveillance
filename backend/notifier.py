@@ -4,15 +4,16 @@
 Telegram alerts, sent from a background thread (ROADMAP 3.8).
 
 `POST /internal/events` only stores the event (notify_status 'pending') and wakes this thread, so a slow Telegram never delays
-the engine. Pending events are sent oldest first and `notify_status` records the outcome:
+the engine. Pending events are sent in turn and `notify_status` records the outcome:
 
   sent      Telegram accepted it
   skipped   held back on purpose: alerts off, quiet hours, or the VLM rejected it and VLM_SUPPRESS is on
   disabled  Telegram is not configured
   failed    undeliverable for longer than `max_age` seconds (an alert that late is noise)
 
-While Telegram fails the event stays 'pending' and is retried with a growing pause (1 s doubling to 60 s). The event itself is
-never lost or changed.
+Falls, fights and restricted areas go before PERSON_DETECTED. While Telegram fails the event stays 'pending' and is retried with
+a growing pause (1 s doubling to 60 s). A message Telegram keeps refusing does not hold up the others: what has failed least goes
+first, and a behaviour alert not tried yet does not wait for the pause. The event itself is never lost or changed.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app_settings import AppSettingsStore
@@ -67,23 +68,29 @@ class Notifier:
         self._thread: threading.Thread | None = None
         self._backoff = 0.0
         self._retry_at = 0.0   # monotonic time before which Telegram is not tried
+        self._failures: dict[uuid.UUID, int] = {}   # pending events Telegram did not take, and how often
 
     # -- one round ------------------------------------------------------------------------------------
 
-    def run_once(self) -> bool:
-        """Handle the pending events. False when Telegram failed (the rest waits for the next round)."""
+    def run_once(self, urgent_only: bool = False) -> bool:
+        """Handle the pending events. False when Telegram failed (the rest waits for the next round).
+        `urgent_only`: just the behaviour alerts that were never tried (used during the pause after a failure)."""
+        query = (
+            select(Event.event_id, Event.track_id, Event.confidence, Event.timestamp,
+                   Event.snapshot_file, Event.received_at, Event.type, Event.track_ids, Event.zone_id,
+                   Event.occurred_at, Event.verification, Event.verification_reason, Camera.name.label("camera_name"))
+            .join(Camera, Camera.id == Event.camera_id)
+            .where(Event.notify_status == "pending")
+            .where(or_(Event.verification != "pending",
+                       Event.received_at <= datetime.now(timezone.utc) - timedelta(seconds=self._verify_timeout)))
+            .order_by(case((Event.type == "PERSON_DETECTED", 1), else_=0), Event.received_at, Event.event_id)
+            .limit(BATCH)
+        )
+        if urgent_only:
+            query = query.where(Event.type != "PERSON_DETECTED", Event.event_id.not_in(list(self._failures)))
         with self._session_factory() as db:
-            rows = db.execute(
-                select(Event.event_id, Event.track_id, Event.confidence, Event.timestamp,
-                       Event.snapshot_file, Event.received_at, Event.type, Event.track_ids, Event.zone_id,
-                       Event.occurred_at, Event.verification, Event.verification_reason, Camera.name.label("camera_name"))
-                .join(Camera, Camera.id == Event.camera_id)
-                .where(Event.notify_status == "pending")
-                .where(or_(Event.verification != "pending",
-                           Event.received_at <= datetime.now(timezone.utc) - timedelta(seconds=self._verify_timeout)))
-                .order_by(Event.received_at, Event.event_id)
-                .limit(BATCH)
-            ).all()   # the session ends here: no transaction stays open during a slow Telegram call
+            rows = db.execute(query).all()   # the session ends here: no transaction stays open during a slow Telegram call
+        rows = sorted(rows, key=lambda r: self._failures.get(r.event_id, 0))   # stable: the order above within a count
 
         rules = self._store.get() if self._store is not None and rows else None   # one look per round
         now = datetime.now(timezone.utc)
@@ -102,6 +109,7 @@ class Notifier:
                 self._backoff = 0.0
                 self._mark(row.event_id, "sent")
             else:
+                self._failures[row.event_id] = self._failures.get(row.event_id, 0) + 1
                 self._backoff = min(max(self._backoff * 2, BACKOFF_START), BACKOFF_MAX)
                 self._retry_at = time.monotonic() + self._backoff
                 return False
@@ -128,6 +136,7 @@ class Notifier:
             return False
 
     def _mark(self, event_id: uuid.UUID, status: str) -> None:
+        self._failures.pop(event_id, None)   # settled
         with self._session_factory() as db:
             result = db.execute(
                 update(Event).where(Event.event_id == event_id, Event.notify_status == "pending")
@@ -160,10 +169,9 @@ class Notifier:
 
     def _loop(self) -> None:
         while not self._stop.is_set():
-            if time.monotonic() >= self._retry_at:
-                try:
-                    self.run_once()
-                except Exception:
-                    log.exception("notification round failed")
+            try:
+                self.run_once(urgent_only=time.monotonic() < self._retry_at)
+            except Exception:
+                log.exception("notification round failed")
             self._wake.wait(self.interval)
             self._wake.clear()

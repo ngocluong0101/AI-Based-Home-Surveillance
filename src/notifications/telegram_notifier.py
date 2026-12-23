@@ -16,6 +16,12 @@ from requests import RequestException
 from src.config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ENABLE_TELEGRAM
 
 
+def _describe(exc: Exception) -> str:
+    """What went wrong, without the text of the exception: `requests` puts the URL in it, and the URL holds the bot token."""
+    response = getattr(exc, "response", None)
+    return type(exc).__name__ + (f" (HTTP {response.status_code})" if response is not None else "")
+
+
 class TelegramNotifier:
     """Sends text and photo messages via the Telegram Bot API; disabled (but safe to create) without a token."""
 
@@ -46,7 +52,7 @@ class TelegramNotifier:
             resp = requests.post(url, data=payload, timeout=5)
             resp.raise_for_status()
         except RequestException as exc:  # network/HTTP errors
-            self.logger.error("Failed to send Telegram message: %s", exc, exc_info=True)
+            self.logger.error("Failed to send Telegram message: %s", _describe(exc))
             return False
 
         self.logger.info("Notification sent (chat_id=%s) event=PERSON_DETECTED id=%s", self.chat_id, event.track_id)
@@ -61,7 +67,7 @@ class TelegramNotifier:
             resp = requests.post(url, data={"chat_id": self.chat_id, "text": text}, timeout=5)
             resp.raise_for_status()
         except RequestException as exc:
-            self.logger.error("Failed to send Telegram message: %s", exc, exc_info=True)
+            self.logger.error("Failed to send Telegram message: %s", _describe(exc))
             return False
         return True
 
@@ -89,7 +95,7 @@ class TelegramNotifier:
                 resp = requests.post(url, data=data, files=files, timeout=10)
                 resp.raise_for_status()
         except (RequestException, OSError) as exc:  # network/IO errors
-            self.logger.error("Failed to send Telegram photo: %s", exc, exc_info=True)
+            self.logger.error("Failed to send Telegram photo: %s", _describe(exc))
             return False
 
         self.logger.info(
@@ -113,7 +119,7 @@ class TelegramNotifier:
                 resp = requests.post(url, data={"chat_id": self.chat_id, "text": caption}, timeout=10)
             resp.raise_for_status()
         except (RequestException, OSError) as exc:
-            self.logger.error("Failed to send Telegram alert: %s", exc, exc_info=True)
+            self.logger.error("Failed to send Telegram alert: %s", _describe(exc))
             return False
         self.logger.info("Alert sent (chat_id=%s)", self.chat_id)
         return True

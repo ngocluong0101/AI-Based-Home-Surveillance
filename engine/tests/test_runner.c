@@ -47,11 +47,15 @@ void test_event_record_behaviour_events_are_schema_2(void);
 void test_event_record_person_detected_json_is_unchanged_by_the_new_fields(void);
 void test_event_snapshot_name_starts_with_the_type(void);
 
+/* tests/test_source_uri.c */
+void test_source_uri_tells_cameras_from_files(void);
+
 /* tests/test_event_spool.c */
 void test_event_spool_keeps_order_and_empties_the_file(void);
 void test_event_spool_survives_a_restart(void);
 void test_event_spool_repairs_a_torn_last_line(void);
 void test_event_spool_refuses_when_full(void);
+void test_event_spool_failed_write_does_not_damage_the_others(void);
 void test_event_spool_skips_unsendable_lines(void);
 void test_event_spool_open_fails_on_bad_path(void);
 void test_backoff_doubles_and_is_capped(void);
@@ -105,6 +109,8 @@ static const TestCase TESTS[] = {
     { "event_spool_survives_a_restart", test_event_spool_survives_a_restart },
     { "event_spool_repairs_a_torn_last_line", test_event_spool_repairs_a_torn_last_line },
     { "event_spool_refuses_when_full", test_event_spool_refuses_when_full },
+    { "source_uri_tells_cameras_from_files", test_source_uri_tells_cameras_from_files },
+    { "event_spool_failed_write_does_not_damage_the_others", test_event_spool_failed_write_does_not_damage_the_others },
     { "event_spool_skips_unsendable_lines", test_event_spool_skips_unsendable_lines },
     { "event_spool_open_fails_on_bad_path", test_event_spool_open_fails_on_bad_path },
     { "backoff_doubles_and_is_capped", test_backoff_doubles_and_is_capped },

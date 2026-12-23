@@ -3,9 +3,11 @@
  */
 
 /* Tests of the spool file (src/core/event_spool.c) and of the retry delays (src/core/backoff.c). */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -124,6 +126,42 @@ void test_event_spool_refuses_when_full(void)
     CHECK(event_spool_append(s, "12345678") == 0);    /* 9 bytes with the newline */
     CHECK(event_spool_append(s, "x") == -2);          /* would be 11 */
     CHECK(file_size(path) == 9);
+    event_spool_close(s);
+    unlink(path);
+}
+
+/* A disk that fills up in the middle of a line (a file size limit stands in for it) costs that event only. */
+void test_event_spool_failed_write_does_not_damage_the_others(void)
+{
+    char path[64], line[64];
+    temp_path(path, sizeof(path));
+    EventSpool *s = event_spool_open(path, 1 << 20);
+    CHECK(s != NULL);
+    if (s == NULL)
+        return;
+    CHECK(event_spool_append(s, "{\"id\":\"A\"}") == 0);
+    long whole = file_size(path);
+
+    struct rlimit before, small;
+    getrlimit(RLIMIT_FSIZE, &before);
+    small = before;
+    small.rlim_cur = (rlim_t)whole + 5;
+    void (*old)(int) = signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &small);
+    int rc = event_spool_append(s, "{\"id\":\"lost\"}");
+    setrlimit(RLIMIT_FSIZE, &before);
+    signal(SIGXFSZ, old);
+    CHECK(rc == -1);
+    CHECK(file_size(path) == whole);
+
+    CHECK(event_spool_append(s, "{\"id\":\"C\"}") == 0);
+    CHECK(event_spool_append(s, "{\"id\":\"D\"}") == 0);
+    const char *expected[] = { "{\"id\":\"A\"}", "{\"id\":\"C\"}", "{\"id\":\"D\"}" };
+    for (int i = 0; i < 3; i++) {
+        CHECK(event_spool_peek(s, line, sizeof(line)) == 1 && strcmp(line, expected[i]) == 0);
+        event_spool_pop(s);
+    }
+    CHECK(event_spool_empty(s) && file_size(path) == 0);
     event_spool_close(s);
     unlink(path);
 }
