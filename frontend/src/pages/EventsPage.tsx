@@ -2,7 +2,7 @@
  * @author: Ngoc Luong <ngocluongg0101@gmail.com>
  */
 
-import { Bell, ChevronLeft, ChevronRight, FilterX, LayoutGrid, List } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, FilterX, SlidersHorizontal, LayoutGrid, List } from "lucide-react";
 import { useState } from "react";
 import { ConfidenceBar } from "../components/ConfidenceBar";
 import { EventCard } from "../components/EventCard";
@@ -64,9 +64,13 @@ export function EventsPage() {
       set(v);
       setOffset(0);
     };
-  const filtered = cameraId !== undefined || status !== undefined || verifyFilter !== "all" || typeFilter !== "all" || from !== "" || to !== "";
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = [cameraId !== undefined, status !== undefined, verifyFilter !== "all",
+    typeFilter !== "all", from !== "", to !== ""].filter(Boolean).length;
+  const filtered = activeFilters > 0;
   const clear = () => {
     setTypeFilter("all");
+    setVerifyFilter("all");
     setCameraId(undefined);
     setStatus(undefined);
     setFrom("");
@@ -117,7 +121,11 @@ export function EventsPage() {
   } else if (events.data && events.data.items.length > 0) {
     rows = events.data.items.map((e) => (
       <tr key={e.event_id} className={`clickable ${highlighted.has(e.event_id) ? "is-new" : ""}`} onClick={() => open(e.event_id)}>
-        <td><Thumb src={e.snapshot_url} /></td>
+        <td>
+          <button className="snapshot-link" aria-label={`Review ${cameraName(e.camera_id)} at ${formatTime(e.timestamp)}`}>
+            <Thumb src={e.snapshot_url} />
+          </button>
+        </td>
         <td>
           {formatTime(e.timestamp)}
           <div className="muted" style={{ fontSize: "0.78rem" }}>{relativeTime(e.timestamp, now)}</div>
@@ -139,11 +147,25 @@ export function EventsPage() {
       <div className="page-head">
         <div>
           <h1>Events</h1>
-          <p>Everything the cameras saw, newest first: falls, fights, people in restricted areas, people detected. New events appear as they happen.</p>
+          <p>Review detections and alerts, newest first.</p>
         </div>
+        <Segmented
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "gallery", label: "Gallery", icon: <LayoutGrid size={15} aria-hidden="true" /> },
+            { value: "table", label: "Table", icon: <List size={15} aria-hidden="true" /> },
+          ]}
+        />
       </div>
 
-      <div className="card toolbar">
+      <button className="btn filter-toggle" aria-controls="event-filters" aria-expanded={filtersOpen}
+        onClick={() => setFiltersOpen(!filtersOpen)}>
+        <SlidersHorizontal size={16} /> Filters{filtered && ` (${activeFilters})`}
+        <span className="muted">{filtersOpen ? "Hide" : "Show"}</span>
+      </button>
+      <div className="card toolbar" id="event-filters" data-open={filtersOpen}>
         <label className="field">
           Type
           <select value={typeFilter} onChange={(e) => filter(setTypeFilter)(e.target.value)}>
@@ -185,21 +207,12 @@ export function EventsPage() {
           To
           <input type="date" value={to} onChange={(e) => filter(setTo)(e.target.value)} />
         </label>
-        <span className="spacer" />
+
         {filtered && (
           <button className="btn btn-ghost" onClick={clear}>
             <FilterX size={16} /> Clear filters
           </button>
         )}
-        <Segmented
-          label="View"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "gallery", label: "Gallery", icon: <LayoutGrid size={15} aria-hidden="true" /> },
-            { value: "table", label: "Table", icon: <List size={15} aria-hidden="true" /> },
-          ]}
-        />
       </div>
 
       <div className="card">

@@ -8,15 +8,24 @@ recognises the fall within a second or two, has a local vision-language model do
 cameras, no install. Open **Monitoring → Living room**: about every 70 s a person walks in and falls, a FALL alert arrives.
 *(The demo is drawn by code; the numbers below are not from it.)*
 
-SCREENSHOTS: 
+## Screenshots
+
+Select a screenshot from the demo to view it at full size.
+
 <p align="center">
-  <img src="docs/images/dashboard.png" width="48%" alt="Dashboard">
-  <img src="docs/images/wall.png" width="48%" alt="Wall">
-  <img src="docs/images/monitoring.png" width="48%" alt="Monitoring">
-  <img src="docs/images/events.png" width="48%" alt="Events">
-  <img src="docs/images/cameras.png" width="48%" alt="Cameras">
+  <a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" width="48%" alt="Dashboard with camera snapshots and recent detections"></a>
+  <a href="docs/images/wall.png"><img src="docs/images/wall.png" width="48%" alt="Wall showing four live camera feeds"></a>
 </p>
 
+<p align="center">
+  <a href="docs/images/monitoring.png"><img src="docs/images/monitoring.png" width="48%" alt="Monitoring a fall in the living room with pose tracking"></a>
+  <a href="docs/images/events.png"><img src="docs/images/events.png" width="48%" alt="Events gallery with camera, date and verification filters"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/cameras.png"><img src="docs/images/cameras.png" width="48%" alt="Camera sources, detection rules and streaming controls"></a>
+  <a href="docs/images/settings.png"><img src="docs/images/settings.png" width="48%" alt="Notification, storage and detection settings"></a>
+</p>
 
 ## Built with
 

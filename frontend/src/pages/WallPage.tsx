@@ -64,8 +64,9 @@ function WallTile({
         </div>
       )}
       <figcaption className="tile-cap">
-        <StatusDot tone={health.tone} pulse={health.tone === "ok"} />
-        <span className="name">{camera.name}</span>
+        <StatusDot tone={health.tone} />
+        <span className="name" title={camera.name}>{camera.name}</span>
+        <span className="sr-only">{health.label}</span>
         <LiveChips stream={stream} />
         {!big && (
           <button className="btn btn-ghost btn-icon btn-sm" aria-label={`Focus ${camera.name}`} onClick={onFocus}>
@@ -172,7 +173,7 @@ export function WallPage({ focusId, onFocus }: { focusId: number | null; onFocus
       <div className="page-head">
         <div>
           <h1>Wall</h1>
-          <p>Every camera at a glance. Press the expand button on a tile to look closer.</p>
+          <p>Expand a camera to focus on its feed.</p>
         </div>
         {!focused && (
           <Segmented

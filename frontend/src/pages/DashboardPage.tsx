@@ -3,14 +3,13 @@
  */
 
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, Bell, Camera as CameraIcon, CircleAlert, Play, Square, Users, Video, Wifi } from "lucide-react";
+import { Activity, Bell, Grid2x2, Camera as CameraIcon, CircleAlert, Play, Square, Users, Video, Wifi } from "lucide-react";
 import { CoverImage } from "../components/CoverImage";
 import { EventItem } from "../components/EventItem";
 import { LiveChips } from "../components/LiveChips";
 import { Badge } from "../components/ui/Badge";
 import { Skeleton } from "../components/ui/Skeleton";
 import { StatCard } from "../components/ui/StatCard";
-import { StatusDot } from "../components/ui/StatusDot";
 import { EmptyState, ErrorState } from "../components/ui/States";
 import {
   useCameraControl,
@@ -38,10 +37,9 @@ function CameraCard({ item, today, onWatch }: { item: FleetItem; today: number |
   const shouldRun = status?.should_run ?? camera.desired_state === "running";
   const online = health.tone === "ok";
   return (
-    <article className={`card cam-card ${online ? "is-online" : ""}`}>
+    <article className="card cam-card">
       <button className="cover" onClick={() => onWatch(camera.id)} aria-label={`Watch ${camera.name}`}>
         <CoverImage src={latest.url} dim={!online} />
-        <LiveChips stream={stream} />
         <span className="cover-note">
           {latest.at ? `Last detection ${relativeTime(latest.at, now)}` : latest.pending ? "Loading..." : "No detections yet"}
         </span>
@@ -50,10 +48,7 @@ function CameraCard({ item, today, onWatch }: { item: FleetItem; today: number |
         </span>
       </button>
       <div className="cam-head">
-        <h3>
-          <StatusDot tone={health.tone} pulse={online} />
-          <span>{camera.name}</span>
-        </h3>
+        <h3 title={camera.name}><span>{camera.name}</span></h3>
         <Badge tone={health.tone}>{health.label}</Badge>
       </div>
       {lastError && (
@@ -64,8 +59,9 @@ function CameraCard({ item, today, onWatch }: { item: FleetItem; today: number |
       {control.isError && <p className="err-text">{control.error.message}</p>}
       <div className="cam-foot">
         <span className="muted">
-          <b>{today ?? "-"}</b> events today
+          <b>{today ?? "-"}</b> {today === 1 ? "event" : "events"} today
         </span>
+        <LiveChips stream={stream} />
         <button className="btn btn-sm" disabled={control.isPending} onClick={() => control.mutate({ id: camera.id, run: !shouldRun })}>
           {shouldRun ? <Square size={14} /> : <Play size={14} />}
           {shouldRun ? "Stop" : "Start"}
@@ -137,9 +133,9 @@ function RecentEvents() {
   }
 
   return (
-    <section className="card panel">
+    <section id="recent-events" className="card panel" tabIndex={-1}>
       <div className="panel-title">
-        Recent events <a href="#/events">View all</a>
+        <h2>Recent events</h2> <a href="#/events">View all</a>
       </div>
       {body}
     </section>
@@ -163,17 +159,22 @@ export function DashboardPage({ onOpenCamera }: { onOpenCamera: (id: number) => 
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p>Live overview of your cameras and detections.</p>
+          <p>Latest snapshots and current camera status.</p>
+        </div>
+        <div className="overview-actions">
+          <button className="btn jump-events" onClick={() => document.getElementById("recent-events")?.focus()}>
+            <Bell size={16} /> Recent events
+          </button>
+          <a className="btn btn-primary" href="#/wall"><Grid2x2 size={16} /> Open wall</a>
         </div>
       </div>
 
       <div className="stats">
-        <StatCard icon={CameraIcon} label="Cameras" value={total} hint="configured" loading={loading} />
+        <StatCard icon={CameraIcon} label="Cameras" value={total} loading={loading} />
         <StatCard
           icon={Wifi}
           label="Online"
           value={total === undefined ? undefined : `${online} / ${total}`}
-          hint={total === undefined ? undefined : `${total - online} offline`}
           tone={online > 0 ? "ok" : "idle"}
           loading={loading}
         />
@@ -181,18 +182,17 @@ export function DashboardPage({ onOpenCamera }: { onOpenCamera: (id: number) => 
           icon={Users}
           label="People now"
           value={people ?? "-"}
-          hint={people === null ? "no camera is reporting" : "in view right now"}
-          tone={people ? "warn" : "idle"}
+          hint={people === null ? "No reports" : undefined}
+          tone="idle"
           loading={loading}
         />
-        <StatCard icon={Activity} label="Events today" value={today.data} hint="people detected" loading={today.isPending} />
+        <StatCard icon={Activity} label="Events today" value={today.data} loading={today.isPending} />
       </div>
 
       <div className="dash-grid">
-        <RecentEvents />
-        <section className="card panel">
+        <section className="camera-overview">
           <div className="panel-title">
-            Cameras <a href="#/monitoring">Open monitoring</a>
+            <h2>Camera snapshots</h2> <a href="#/monitoring">Open monitoring</a>
           </div>
           {cameras.isPending ? (
             <CameraSkeletons />
@@ -206,18 +206,18 @@ export function DashboardPage({ onOpenCamera }: { onOpenCamera: (id: number) => 
             <>
               <div className="cam-grid">
                 {fleet.map((item, i) => (
-                  <motion.div key={item.camera.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04, duration: 0.2 }}>
+                  <motion.div key={item.camera.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 5) * 0.04, duration: 0.2 }}>
                     <CameraCard item={item} today={perCamera[i]} onWatch={onOpenCamera} />
                   </motion.div>
                 ))}
               </div>
               {cameras.data.length > 1 && (
-                <div style={{ marginTop: "1.25rem" }}>
-                  <div className="panel-title">Events today by camera</div>
+                <div className="distribution">
+                  <h2 className="panel-title">Events today by camera</h2>
                   <div className="bars">
                     {cameras.data.map((c, i) => (
                       <div className="bar-row" key={c.id}>
-                        <span className="name">{c.name}</span>
+                        <span className="name" title={c.name}>{c.name}</span>
                         <div className="bar-track">
                           <motion.div
                             className="bar-fill"
@@ -235,6 +235,7 @@ export function DashboardPage({ onOpenCamera }: { onOpenCamera: (id: number) => 
             </>
           )}
         </section>
+        <RecentEvents />
       </div>
     </div>
   );

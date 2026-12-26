@@ -14,7 +14,7 @@ export function LiveChips({ stream }: { stream: StreamInfo | undefined }) {
   return (
     <span className="chips">
       {people !== null && (
-        <span className={`chip ${people > 0 ? "chip-warn" : ""}`}>
+        <span className="chip">
           <Users size={13} aria-hidden="true" />
           <span className="sr-only">People now: </span>
           {people}

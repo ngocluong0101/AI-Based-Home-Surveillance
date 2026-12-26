@@ -2,6 +2,7 @@
  * @author: Ngoc Luong <ngocluongg0101@gmail.com>
  */
 
+import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Camera as CameraIcon, CircleAlert, Clock, UserRound } from "lucide-react";
 import { EventItem } from "../components/EventItem";
@@ -19,11 +20,35 @@ import { clockTime, relativeTime, seconds } from "../utils/format";
 import { useHighlighted } from "../websocket/recentEvents";
 
 function CameraList({ fleet, selectedId, onSelect }: { fleet: FleetItem[]; selectedId: number; onSelect: (id: number) => void }) {
+  const selected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = selected.current;
+    const list = button?.parentElement;
+    if (!button || !list) return;
+
+    // Keep the selection visible when the vertical list becomes a horizontal strip.
+    // Scroll only the list so an orientation change never moves the video off screen.
+    const observer = new ResizeObserver(() => {
+      list.scrollTo({
+        left: button.offsetLeft + (button.offsetWidth - list.clientWidth) / 2,
+        top: button.offsetTop + (button.offsetHeight - list.clientHeight) / 2,
+      });
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selectedId]);
+
   return (
     <nav className="card cam-list" aria-label="Cameras">
       {fleet.map(({ camera, health, stream }) => (
-        <button key={camera.id} className={`cam-item ${camera.id === selectedId ? "selected" : ""}`} onClick={() => onSelect(camera.id)} aria-current={camera.id === selectedId}>
-          <StatusDot tone={health.tone} pulse={health.tone === "ok"} />
+        <button
+          key={camera.id}
+          ref={camera.id === selectedId ? selected : undefined}
+          className={`cam-item ${camera.id === selectedId ? "selected" : ""}`}
+          onClick={() => onSelect(camera.id)}
+          aria-current={camera.id === selectedId}
+        >
+          <StatusDot tone={health.tone} />
           <span className="grow">
             <span className="name" style={{ display: "block" }}>
               {camera.name}
@@ -81,11 +106,10 @@ function Stage({ item }: { item: FleetItem }) {
     <div className="stage">
       <div className="stage-head">
         <h2>
-          <StatusDot tone={health.tone} pulse={health.tone === "ok"} />
           {camera.name}
           <Badge tone={health.tone}>{health.label}</Badge>
         </h2>
-        <span className="muted" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span className="updated muted">
           <Clock size={14} /> Updated {updatedAt ? clockTime(updatedAt) : "never"}
         </span>
       </div>
@@ -103,7 +127,7 @@ function Stage({ item }: { item: FleetItem }) {
       )}
 
       <div className="strip">
-        <StatCard icon={UserRound} label="Events today" value={today.data} hint="people detected" loading={today.isPending} />
+        <StatCard icon={UserRound} label="Events today" value={today.data} loading={today.isPending} />
         <StatCard
           icon={Clock}
           label="Last detection"
@@ -177,7 +201,7 @@ export function MonitoringPage({ cameraId, onSelect }: { cameraId: number | null
       <div className="page-head">
         <div>
           <h1>Monitoring</h1>
-          <p>Live video with detections, and the health of each camera pipeline.</p>
+          <p>Select a camera to inspect its live feed and diagnostics.</p>
         </div>
       </div>
       {content}

@@ -31,13 +31,14 @@ export function EventItem({
       <span className="grow">
         <span className="title">
           <Icon size={14} /> {kind.label}
+          <time dateTime={event.timestamp}>{relativeTime(event.timestamp, now)}</time>
+        </span>
+        <span className="event-meta">{cameraName} · {percent(event.confidence)}</span>
+        <span className="sub">
+          {event.type === "PERSON_DETECTED" ? `Track ${event.track_id}` : describeEvent(event)}
           {event.severity !== "info" && <Badge tone={SEVERITY_TONE[event.severity]}>{SEVERITY_LABEL[event.severity]}</Badge>}
           {check && <Badge tone={check.tone}>{check.label}</Badge>}
           {event.status === "new" && <Badge tone="warn">New</Badge>}
-        </span>
-        <span className="sub" style={{ display: "block" }}>
-          {cameraName} · {event.type === "PERSON_DETECTED" ? `track ${event.track_id}` : describeEvent(event)} · {percent(event.confidence)} ·{" "}
-          {relativeTime(event.timestamp, now)}
         </span>
       </span>
     </button>

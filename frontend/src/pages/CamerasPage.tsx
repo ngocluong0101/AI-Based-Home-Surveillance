@@ -9,7 +9,6 @@ import { CameraFormDrawer } from "../components/CameraFormDrawer";
 import { Badge } from "../components/ui/Badge";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Skeleton } from "../components/ui/Skeleton";
-import { StatusDot } from "../components/ui/StatusDot";
 import { EmptyState, ErrorState } from "../components/ui/States";
 import { useCameraControl, useCameras, useDeleteCamera, useEngine, useFleet, useTestConnection, type FleetItem } from "../hooks/queries";
 import type { Camera } from "../types";
@@ -72,13 +71,10 @@ function Row({ item, onEdit, onDelete }: { item: FleetItem; onEdit: (c: Camera) 
   return (
     <tr>
       <td>
-        <div className="cell-name">
-          <StatusDot tone={health.tone} pulse={health.tone === "ok"} />
-          <b>{camera.name}</b>
-        </div>
+        <b>{camera.name}</b>
       </td>
       <td>
-        <Badge tone="accent">{camera.source_type === "rtsp" ? "RTSP" : "File"}</Badge>{" "}
+        <span className="source-type">{camera.source_type === "rtsp" ? "RTSP" : "File"}</span>{" "}
         <span className="mono muted src" title={camera.source_uri}>
           {camera.source_uri}
         </span>
@@ -152,14 +148,14 @@ export function CamerasPage() {
   } else {
     body = (
       <div className="card table-wrap">
-        <table>
+        <table className="camera-table">
           <thead>
             <tr>
               <th>Camera</th>
               <th>Source</th>
               <th>Detection</th>
               <th>Status</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -177,7 +173,7 @@ export function CamerasPage() {
       <div className="page-head">
         <div>
           <h1>Cameras</h1>
-          <p>Add, change and start the cameras the engine watches.</p>
+          <p>Manage sources, test connections and adjust detection rules.</p>
         </div>
         <button className="btn btn-primary" onClick={() => setForm({ open: true })}>
           <Plus size={16} /> Add camera

@@ -3,7 +3,7 @@
  */
 
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Cctv, Grid2x2, Info, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck, Video, WifiOff } from "lucide-react";
+import { Bell, Cctv, Grid2x2, Info, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Settings, ScanEye, Video, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Toaster, toast } from "sonner";
 import { DEMO, REPO_URL } from "../demo/flag";
@@ -53,6 +53,11 @@ export function AppLayout({
   const [openId, setOpenId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar-collapsed") === "1");
 
+  useEffect(() => {
+    document.title = NAV.find((item) => item.page === page)?.label + " · Home Surveillance";
+    window.scrollTo(0, 0);
+  }, [page]);
+
   useEffect(() => setOpenId(null), [routeKey]);
 
   const open = useCallback((id: string) => setOpenId(id), []);
@@ -85,14 +90,18 @@ export function AppLayout({
   return (
     <EventDrawerContext.Provider value={open}>
       <div className={`shell ${collapsed ? "collapsed" : ""}`}>
+        <a className="skip" href="#content" onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("content")?.focus();
+        }}>Skip to content</a>
         <aside className="sidebar">
           <div className="brand">
             <span className="brand-mark">
-              <ShieldCheck size={18} />
+              <ScanEye size={25} />
             </span>
             <span className="brand-name">
               Home Surveillance
-              <small>AI person detection</small>
+              <small>Camera console</small>
             </span>
           </div>
           <nav className="nav" aria-label="Main">
@@ -103,6 +112,7 @@ export function AppLayout({
                 className={page === p ? "active" : undefined}
                 aria-current={page === p ? "page" : undefined}
                 title={label}
+                aria-label={p === "events" && unreviewed.data ? label + ", " + unreviewed.data + " new" : label}
                 onClick={(e) => {
                   e.preventDefault();
                   go(p);
@@ -117,7 +127,7 @@ export function AppLayout({
           <div className="sidebar-foot">
             <span className={`conn conn-${connection}`} title="WebSocket connection to the backend" role="status">
               <StatusDot tone={conn.tone} pulse={connection === "open"} />
-              <span className="label">{conn.label}</span>
+              <span className="label">{connection === "open" ? "Events live" : conn.label}</span>
             </span>
             <button className="btn btn-ghost btn-sm collapse-btn" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
               {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
@@ -125,11 +135,11 @@ export function AppLayout({
           </div>
         </aside>
 
-        <div className="main">
+        <main className="main" id="content" tabIndex={-1}>
           {DEMO && (
             <div className="demo-banner" role="note">
               <Info size={15} />
-              <span>Live demo with made-up cameras and people. Nothing leaves your browser; reloading starts over.</span>
+              <span>Demo with made-up cameras. <span className="reset-hint">Reload to reset.</span></span>
               {REPO_URL && (
                 <a href={REPO_URL} target="_blank" rel="noreferrer">
                   Source code
@@ -149,7 +159,7 @@ export function AppLayout({
               {children}
             </motion.div>
           </AnimatePresence>
-        </div>
+        </main>
       </div>
 
       <EventDrawer

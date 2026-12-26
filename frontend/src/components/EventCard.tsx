@@ -28,21 +28,20 @@ export function EventCard({
     <button className={`shot ${highlighted ? "is-new" : ""} ${isAlert(event) ? "is-alert" : ""}`} onClick={() => onOpen(event.event_id)}>
       <span className="shot-img">
         <CoverImage src={event.snapshot_url} />
-        {event.status === "new" && <span className="shot-new">New</span>}
         {event.type !== "PERSON_DETECTED" && (
           <span className={`shot-kind shot-kind-${event.severity}`}>
             <Icon size={13} aria-hidden /> {kind.short}
           </span>
         )}
-        {check && <span className={`shot-check shot-check-${check.tone}`}>{check.label}</span>}
-        <span className="shot-conf">{percent(event.confidence)}</span>
       </span>
       <span className="shot-cap">
-        <b>
-          <span className="sr-only">{kind.label}, </span>
-          {cameraName}
-        </b>
+        <span className="shot-heading">
+          <b title={cameraName}><span className="sr-only">{kind.label}, </span>{cameraName}</b>
+          {event.status === "new" && <strong className="shot-new">New</strong>}
+          <span className="shot-conf"><span className="sr-only">Confidence </span>{percent(event.confidence)}</span>
+        </span>
         <span>
+          {check && <strong className={`verification-${check.tone}`}>{check.label} · </strong>}
           {timeOfDay(event.timestamp)} · {relativeTime(event.timestamp, now)}
         </span>
       </span>
